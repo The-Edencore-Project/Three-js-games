@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Astra City Helicopter Ride — Three.js</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: system-ui, sans-serif; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #0a0a1e; }
+    canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+
+    .ui-top { position: fixed; top: 12px; left: 12px; z-index: 100; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,0.6); }
+    h1 { font-size: 1.35rem; font-weight: 400; letter-spacing: 3px; display: flex; align-items: center; gap: 8px; }
+    .altitude { position: fixed; top: 12px; right: 12px; font-size: 1.25rem; font-weight: bold; color: #4ecdc4; text-shadow: 0 0 14px rgba(78,205,196,0.5); z-index: 100; }
+
+    .controls { position: fixed; bottom: 22px; left: 0; right: 0; display: flex; justify-content: space-between; padding: 0 22px; z-index: 100; pointer-events: none; }
+    .btn-group { display: flex; flex-direction: column; gap: 12px; pointer-events: auto; }
+    .row { display: flex; gap: 12px; }
+
+    .btn {
+      width: 70px; height: 70px; border-radius: 50%; background: rgba(255,255,255,0.08);
+      border: 2px solid rgba(78,205,196,0.35); color: #4ecdc4; font-size: 25px;
+      display: flex; align-items: center; justify-content: center; user-select: none;
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      transition: transform 0.12s ease, background 0.12s ease;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+    .btn:active, .btn.active { background: rgba(78,205,196,0.28); transform: scale(0.94); }
+    .btn.big { width: 84px; height: 84px; font-size: 29px; }
+  </style>
+  <!-- Three.js UMD build with CDN fallback for mobile previewers -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+  <script>
+    if (!window.THREE) {
+      document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"><\/script>');
+    }
+  </script>
+</head>
+<body>
+  <canvas id="renderCanvas"></canvas>
+
+  <div class="ui-top">
+    <h1>🚁 ASTRA CITY RIDE</h1>
+  </div>
+  <div class="altitude" id="altitude">ALT 6 m</div>
+
+  <div class="controls">
+    <div class="btn-group">
+      <div class="row">
+        <button class="btn" id="btnLeft">⬅️</button>
+        <button class="btn" id="btnRight">➡️</button>
+      </div>
+      <div class="row">
+        <button class="btn" id="btnUp">⬆️</button>
+        <button class="btn" id="btnDown">⬇️</button>
+      </div>
+    </div>
+    <div class="btn-group">
+      <button class="btn big" id="btnForward">➡️</button>
+      <button class="btn" id="btnBackward">⬅️</button>
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const canvas = document.getElementById('renderCanvas');
+      const altitudeEl = document.getElementById('altitude');
+
+      // === RENDERER ===
+      const renderer = new THREE.WebGLRenderer({
+        canvas,
+        antialias: true,
+        powerPreference: 'high-performance'
+      });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+
+      // === SCENE & FOG ===
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0a0a1e);
+      scene.fog = new THREE.FogExp2(0x0a0a1e, 0.0048);
+
+      // === CAMERA ===
+      const camera = new THREE.PerspectiveCamera(
+        62,
+        window.innerWidth / window.innerHeight,
+        0.5,
+        500
+      );
+      camera.position.set(0, 11, 292);
+
+      // === LIGHTING (kept minimal for mobile performance) ===
+      const hemi = new THREE.HemisphereLight(0x6a7acc, 0x191026, 0.85);
+      scene.add(hemi);
+
+      const moon = new THREE.DirectionalLight(0x9bb4ff, 0.9);
+      moon.position.set(40, 70, -20);
+      scene.add(moon);
+
+      // === SHARED MATERIALS ===
+      const darkMetalMat = new THREE.MeshLambertMaterial({ color: 0x262638 });
+      const groundMat = new THREE.MeshLambertMaterial({ color: 0x151324 });
+      const roadMat = new THREE.MeshLambertMaterial({ color: 0x0c0b14 });
+      const treeTrunkMat = new THREE.MeshLambertMaterial({ color: 0x382a1c });
+      const treeOrbMat = new THREE.MeshBasicMaterial({ color: 0xff4e2a });
+      const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe8a8 });
+      const gateMat = new THREE.MeshBasicMaterial({ color: 0xffaa3b });
+
+      // === GROUND & ROAD ===
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(300, 800), groundMat);
+      ground.rotation.x = -Math.PI / 2;
+      scene.add(ground);
+
+      const road = new THREE.Mesh(new THREE.PlaneGeometry(12, 800), roadMat);
+      road.rotation.x = -Math.PI / 2;
+      road.position.y = 0.02;
+      scene.add(road);
+
+      // Road center dashed line using a single procedural CanvasTexture
+      (function createRoadStripes() {
+        const c = document.createElement('canvas');
+        c.width = 16;
+        c.height = 64;
+        const ctx = c.getContext('2d');
+        ctx.clearRect(0, 0, 16, 64);
+        ctx.fillStyle = '#ffd066';
+        ctx.fillRect(5, 8, 6, 32); // dashed segment
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(1, 100);
+        tex.magFilter = THREE.NearestFilter;
+
+        const stripeMat = new THREE.MeshBasicMaterial({
+          map: tex,
+          transparent: true,
+          opacity: 0.85
+        });
+        const stripeMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 760), stripeMat);
+        stripeMesh.rotation.x = -Math.PI / 2;
+        stripeMesh.position.set(0, 0.04, 0);
+        scene.add(stripeMesh);
+      })();
+
+      // === 🏢 BUILDINGS WITH CANVAS WINDOW TEXTURES ===
+      function makeWindowTexture() {
+        const c = document.createElement('canvas');
+        c.width = 64;
+        c.height = 128;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#171528';
+        ctx.fillRect(0, 0, 64, 128);
+
+        const cols = 5;
+        const rows = 10;
+        const cw = 64 / cols;
+        const ch = 128 / rows;
+
+        for (let r = 0; r < rows; r++) {
+          for (let col = 0; col < cols; col++) {
+            if (Math.random() > 0.38) {
+              ctx.fillStyle = Math.random() > 0.22 ? '#ffd966' : '#ff9f43';
+              ctx.fillRect(col * cw + 2, r * ch + 2, cw - 4, ch - 4);
+            }
+          }
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.magFilter = THREE.NearestFilter;
+        return tex;
+      }
+
+      const windowTextures = [
+        makeWindowTexture(),
+        makeWindowTexture(),
+        makeWindowTexture(),
+        makeWindowTexture()
+      ];
+
+      function createBuilding(x, z, w, h, d) {
+        const geo = new THREE.BoxGeometry(w, h, d);
+        const tex = windowTextures[(Math.random() * windowTextures.length) | 0];
+
+        const winMat = new THREE.MeshLambertMaterial({
+          map: tex,
+          emissive: 0xffffff,
+          emissiveMap: tex,
+          emissiveIntensity: 0.85
+        });
+
+        const wallMat = new THREE.MeshLambertMaterial({
+          color: new THREE.Color().setHSL(0.68, 0.25, 0.11 + Math.random() * 0.05)
+        });
+
+        // BoxGeometry material order: [+X, -X, +Y, -Y, +Z, -Z]
+        // Left-side buildings (x < 0) face the road on +X (index 0)
+        // Right-side buildings (x > 0) face the road on -X (index 1)
+        const mats = x < 0
+          ? [winMat, wallMat, wallMat, wallMat, wallMat, wallMat]
+          : [wallMat, winMat, wallMat, wallMat, wallMat, wallMat];
+
+        const bldg = new THREE.Mesh(geo, mats);
+        bldg.position.set(x, h / 2, z);
+        scene.add(bldg);
+
+        // Rooftop beacon on taller buildings
+        if (h > 36) {
+          const beacon = new THREE.Mesh(
+            new THREE.SphereGeometry(0.35, 8, 8),
+            new THREE.MeshBasicMaterial({ color: 0xff3344 })
+          );
+          beacon.position.set(x, h + 0.5, z);
+          scene.add(beacon);
+        }
+      }
+
+      for (let z = -360; z < 360; z += 36) {
+        const hL = 18 + Math.random() * 35;
+        const hR = 15 + Math.random() * 32;
+        createBuilding(-16 - Math.random() * 8, z, 7 + Math.random() * 5, hL, 11 + Math.random() * 5);
+        createBuilding(16 + Math.random() * 8, z, 7 + Math.random() * 5, hR, 11 + Math.random() * 5);
+      }
+
+      // === 🌳 GLOWING ORB TREES ===
+      const trunkGeo = new THREE.CylinderGeometry(0.04, 0.05, 2.2, 6);
+      const orbGeo = new THREE.SphereGeometry(0.9, 12, 10);
+
+      for (let z = -350; z < 350; z += 17) {
+        for (const side of [-1, 1]) {
+          const x = side * (12 + Math.random() * 4);
+          const s = 0.75 + Math.random() * 0.45;
+
+          const trunk = new THREE.Mesh(trunkGeo, treeTrunkMat);
+          trunk.position.set(x, 1.1 * s, z);
+          trunk.scale.setScalar(s);
+          scene.add(trunk);
+
+          const orb = new THREE.Mesh(orbGeo, treeOrbMat);
+          orb.position.set(x, 3.2 * s, z);
+          orb.scale.setScalar(s);
+          scene.add(orb);
+        }
+      }
+
+      // === 💡 STREET LIGHTS ===
+      const poleGeo = new THREE.CylinderGeometry(0.04, 0.04, 5.5, 6);
+      const bulbGeo = new THREE.SphereGeometry(0.18, 8, 8);
+
+      for (let z = -340; z < 340; z += 48) {
+        for (const x of [-7.5, 7.5]) {
+          const pole = new THREE.Mesh(poleGeo, darkMetalMat);
+          pole.position.set(x, 2.75, z);
+          scene.add(pole);
+
+          const bulb = new THREE.Mesh(bulbGeo, bulbMat);
+          bulb.position.set(x, 5.65, z);
+          scene.add(bulb);
+        }
+      }
+
+      // === ⭕ GATEWAY TORUS ===
+      const gate = new THREE.Mesh(
+        new THREE.TorusGeometry(6, 0.35, 12, 42),
+        gateMat
+      );
+      gate.rotation.x = Math.PI / 2;
+      gate.position.set(0, 7, -350);
+      scene.add(gate);
+
+      // Single point light at the gateway for warm atmosphere
+      const gateLight = new THREE.PointLight(0xff9933, 2.2, 85);
+      gateLight.position.set(0, 7, -350);
+      scene.add(gateLight);
+
+      // === 🚁 HELICOPTER ===
+      const helicopter = new THREE.Group();
+
+      const bodyMat = new THREE.MeshLambertMaterial({ color: 0x354766 });
+      const cockpitMat = new THREE.MeshLambertMaterial({
+        color: 0x101522,
+        transparent: true,
+        opacity: 0.72
+      });
+
+      // Fuselage
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.55, 2.8), bodyMat);
+      body.position.y = 0.5;
+      helicopter.add(body);
+
+      // Cockpit
+      const cockpit = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.45, 1.3), cockpitMat);
+      cockpit.position.set(0, 0.85, -0.35);
+      helicopter.add(cockpit);
+
+      // Tail boom
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.35, 1.6), bodyMat);
+      tail.position.set(0, 0.5, 1.6);
+      helicopter.add(tail);
+
+      // Vertical stabilizer
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.6, 0.5), bodyMat);
+      fin.position.set(0, 0.85, 2.2);
+      helicopter.add(fin);
+
+      // Main rotor mast + blades
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.25, 8), darkMetalMat);
+      mast.position.set(0, 1.12, 0.1);
+      helicopter.add(mast);
+
+      const rotor = new THREE.Group();
+      rotor.position.set(0, 1.25, 0.1);
+      for (let i = 0; i < 2; i++) {
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.06, 0.18), darkMetalMat);
+        blade.rotation.y = (i * Math.PI) / 2;
+        rotor.add(blade);
+      }
+      helicopter.add(rotor);
+
+      // Tail rotor
+      const tailRotor = new THREE.Group();
+      tailRotor.position.set(0.24, 0.75, 2.25);
+      for (let i = 0; i < 2; i++) {
+        const tb = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.85, 0.12), darkMetalMat);
+        tb.rotation.x = (i * Math.PI) / 2;
+        tailRotor.add(tb);
+      }
+      helicopter.add(tailRotor);
+
+      // Landing skids
+      for (const sx of [-0.55, 0.55]) {
+        const skid = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 2.3), darkMetalMat);
+        skid.position.set(sx, 0.08, 0);
+        helicopter.add(skid);
+      }
+
+      // Navigation lights
+      const navRed = new THREE.Mesh(
+        new THREE.SphereGeometry(0.1, 6, 6),
+        new THREE.MeshBasicMaterial({ color: 0xff2244 })
+      );
+      navRed.position.set(-0.68, 0.55, 0);
+      helicopter.add(navRed);
+
+      const navGreen = new THREE.Mesh(
+        new THREE.SphereGeometry(0.1, 6, 6),
+        new THREE.MeshBasicMaterial({ color: 0x22ff88 })
+      );
+      navGreen.position.set(0.68, 0.55, 0);
+      helicopter.add(navGreen);
+
+      // Start facing the gateway (-Z)
+      helicopter.position.set(0, 6, 280);
+      helicopter.rotation.y = 0;
+      scene.add(helicopter);
+
+      // === FLIGHT PHYSICS ===
+      let speed = 0;
+      let lift = 0;
+      let steering = 0;
+
+      const maxSpeed = 0.28;
+      const maxLift = 0.2;
+      const accel = 0.0065;
+      const liftAccel = 0.0045;
+      const brake = 0.014;
+      const friction = 0.986;
+      const liftFriction = 0.99;
+      const steerSpeed = 0.035;
+      const steerReturn = 0.92;
+
+      const MIN_Y = 1.4, MAX_Y = 120;
+      const MIN_X = -55, MAX_X = 55;
+      const MIN_Z = -420, MAX_Z = 400;
+
+      const keys = {
+        forward: false,
+        backward: false,
+        up: false,
+        down: false,
+        left: false,
+        right: false
+      };
+
+      function bindButton(id, keyName) {
+        const btn = document.getElementById(id);
+        const press = (e) => {
+          if (e) e.preventDefault();
+          keys[keyName] = true;
+          btn.classList.add('active');
+        };
+        const release = (e) => {
+          if (e) e.preventDefault();
+          keys[keyName] = false;
+          btn.classList.remove('active');
+        };
+
+        btn.addEventListener('pointerdown', press);
+        btn.addEventListener('pointerup', release);
+        btn.addEventListener('pointercancel', release);
+        btn.addEventListener('pointerleave', release);
+        btn.addEventListener('touchstart', press, { passive: false });
+        btn.addEventListener('touchend', release, { passive: false });
+        btn.addEventListener('mousedown', press);
+        window.addEventListener('mouseup', release);
+      }
+
+      bindButton('btnForward', 'forward');
+      bindButton('btnBackward', 'backward');
+      bindButton('btnUp', 'up');
+      bindButton('btnDown', 'down');
+      bindButton('btnLeft', 'left');
+      bindButton('btnRight', 'right');
+
+      // Keyboard controls
+      window.addEventListener('keydown', (e) => {
+        switch (e.key.toLowerCase()) {
+          case 'arrowup': case 'w': keys.up = true; break;
+          case 'arrowdown': case 's': keys.down = true; break;
+          case 'arrowleft': case 'a': keys.left = true; break;
+          case 'arrowright': case 'd': keys.right = true; break;
+          case 'f': keys.forward = true; break;
+          case 'b': keys.backward = true; break;
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        switch (e.key.toLowerCase()) {
+          case 'arrowup': case 'w': keys.up = false; break;
+          case 'arrowdown': case 's': keys.down = false; break;
+          case 'arrowleft': case 'a': keys.left = false; break;
+          case 'arrowright': case 'd': keys.right = false; break;
+          case 'f': keys.forward = false; break;
+          case 'b': keys.backward = false; break;
+        }
+      });
+
+      // === CAMERA SMOOTH FOLLOW STATE ===
+      const camTargetPos = new THREE.Vector3();
+      const lookTarget = new THREE.Vector3();
+
+      // === ANIMATION LOOP ===
+      let lastTime = performance.now();
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+
+        const dt = Math.min((now - lastTime) / 16.667, 2.2); // normalized to ~60fps
+        lastTime = now;
+
+        // Rotor spin
+        rotor.rotation.y += 0.42 * dt;
+        tailRotor.rotation.x += 0.6 * dt;
+
+        // Throttle & lift dynamics
+        if (keys.forward) speed = Math.min(speed + accel * dt, maxSpeed);
+        else if (keys.backward) speed = Math.max(speed - brake * dt, -maxSpeed * 0.45);
+        else speed *= Math.pow(friction, dt);
+
+        if (keys.up) lift = Math.min(lift + liftAccel * dt, maxLift);
+        else if (keys.down) lift = Math.max(lift - liftAccel * dt, -maxLift * 0.5);
+        else lift *= Math.pow(liftFriction, dt);
+
+        // Steering dynamics
+        if (keys.left) steering = Math.max(steering - steerSpeed * dt, -1);
+        else if (keys.right) steering = Math.min(steering + steerSpeed * dt, 1);
+        else steering *= Math.pow(steerReturn, dt);
+
+        // Right-hand yaw: positive steering = turn right = decrease Y rotation
+        helicopter.rotation.y -= steering * 0.032 * dt;
+
+        const yaw = helicopter.rotation.y;
+        // In Three.js, forward is -Z at yaw = 0
+        const fwdX = -Math.sin(yaw);
+        const fwdZ = -Math.cos(yaw);
+
+        helicopter.position.x += fwdX * speed * dt;
+        helicopter.position.z += fwdZ * speed * dt;
+        helicopter.position.y += lift * dt;
+
+        // Visual banking (roll) & nose pitch
+        const targetRoll = -steering * 0.38;
+        const targetPitch = -speed * 1.35;
+        helicopter.rotation.z += (targetRoll - helicopter.rotation.z) * Math.min(0.14 * dt, 1);
+        helicopter.rotation.x += (targetPitch - helicopter.rotation.x) * Math.min(0.14 * dt, 1);
+
+        // Keep bounds
+        if (helicopter.position.y < MIN_Y) { helicopter.position.y = MIN_Y; lift = 0; }
+        if (helicopter.position.y > MAX_Y) { helicopter.position.y = MAX_Y; lift = 0; }
+        if (helicopter.position.x < MIN_X) { helicopter.position.x = MIN_X; speed *= 0.6; }
+        if (helicopter.position.x > MAX_X) { helicopter.position.x = MAX_X; speed *= 0.6; }
+        if (helicopter.position.z < MIN_Z) { helicopter.position.z = MIN_Z; speed *= 0.6; }
+        if (helicopter.position.z > MAX_Z) { helicopter.position.z = MAX_Z; speed *= 0.6; }
+
+        // Follow camera behind helicopter
+        const backDist = 13.5;
+        const heightDist = 4.8;
+        camTargetPos.set(
+          helicopter.position.x + Math.sin(yaw) * backDist,
+          helicopter.position.y + heightDist,
+          helicopter.position.z + Math.cos(yaw) * backDist
+        );
+        camera.position.lerp(camTargetPos, Math.min(0.11 * dt, 1));
+
+        lookTarget.set(
+          helicopter.position.x - fwdX * 5,
+          helicopter.position.y + 1.2,
+          helicopter.position.z - fwdZ * 5
+        );
+        camera.lookAt(lookTarget);
+
+        // HUD update
+        altitudeEl.textContent = `ALT ${Math.round(helicopter.position.y)} m`;
+
+        renderer.render(scene, camera);
+      }
+
+      requestAnimationFrame(animate);
+
+      // Resize
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    });
+  </script>
+</body>
+</html>
