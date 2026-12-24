@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Astra City Race</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: system-ui, sans-serif; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #0f0f23; }
+    canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+    
+    .ui-top { position: fixed; top: 12px; left: 12px; z-index: 100; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,0.6); }
+    h1 { font-size: 1.4rem; font-weight: 400; letter-spacing: 3px; }
+    .speed { position: fixed; top: 12px; right: 12px; font-size: 1.3rem; font-weight: bold; color: #ffd166; text-shadow: 0 0 14px rgba(255,209,102,0.5); z-index: 100; }
+    
+    .controls { position: fixed; bottom: 24px; left: 0; right: 0; display: flex; justify-content: space-between; padding: 0 24px; z-index: 100; pointer-events: none; }
+    .btn-group { display: flex; flex-direction: column; gap: 14px; pointer-events: auto; }
+    .row { display: flex; gap: 14px; }
+    
+    .btn { 
+      width: 72px; height: 72px; border-radius: 50%; background: rgba(255,255,255,0.08); 
+      border: 2px solid rgba(255,209,102,0.3); color: #ffd166; font-size: 26px;
+      display: flex; align-items: center; justify-content: center; user-select: none;
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      transition: all 0.15s ease;
+    }
+    .btn:active { background: rgba(255,209,102,0.25); transform: scale(0.95); }
+    .btn.big { width: 86px; height: 86px; font-size: 30px; }
+  </style>
+  <script src="https://cdn.babylonjs.com/babylon.js"></script>
+</head>
+<body>
+  <canvas id="renderCanvas"></canvas>
+  
+  <div class="ui-top">
+    <h1>🏁 ASTRA CITY RACE</h1>
+  </div>
+  <div class="speed" id="speed">0 km/h</div>
+  
+  <div class="controls">
+    <div class="btn-group">
+      <div class="row">
+        <button class="btn" id="btnLeft">⬅️</button>
+        <button class="btn" id="btnRight">➡️</button>
+      </div>
+    </div>
+    <div class="btn-group">
+      <button class="btn big" id="btnUp">⬆️</button>
+      <button class="btn" id="btnDown">⬇️</button>
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const canvas = document.getElementById('renderCanvas');
+      const engine = new BABYLON.Engine(canvas, true, { antialias: true });
+
+      const createScene = () => {
+        const scene = new BABYLON.Scene(engine);
+        
+        // 🌙 DEEP NIGHT SKY — matching your Astra City
+        scene.clearColor = new BABYLON.Color4(0.05, 0.05, 0.15, 1);
+        scene.fogMode = BABYLON.Scene.FOGMODE_EXP2;
+        scene.fogDensity = 0.006;
+        scene.fogColor = new BABYLON.Color3(0.05, 0.05, 0.15);
+
+        // === CAMERA ===
+        const camera = new BABYLON.FollowCamera("cam", new BABYLON.Vector3(0, 5, -10), scene);
+        camera.radius = 9;
+        camera.heightOffset = 2.2;
+        camera.rotationOffset = 0;
+        camera.cameraAcceleration = 0.06;
+        camera.maxCameraSpeed = 1.2;
+
+        // === ATMOSPHERIC LIGHTING ===
+        const ambient = new BABYLON.HemisphericLight("ambient", new BABYLON.Vector3(0, 1, 0), scene);
+        ambient.diffuse = new BABYLON.Color3(0.25, 0.25, 0.45);
+        ambient.intensity = 0.4;
+
+        const moon = new BABYLON.DirectionalLight("moon", new BABYLON.Vector3(-0.4, -0.7, 0.5), scene);
+        moon.position = new BABYLON.Vector3(40, 60, -20);
+        moon.diffuse = new BABYLON.Color3(0.5, 0.55, 0.75);
+        moon.intensity = 0.6;
+
+        // === GROUND & ROAD ===
+        const ground = BABYLON.MeshBuilder.CreateGround("ground", { width: 200, height: 600 }, scene);
+        const groundMat = new BABYLON.StandardMaterial("groundMat", scene);
+        groundMat.diffuseColor = new BABYLON.Color3(0.12, 0.10, 0.18);
+        groundMat.specularColor = new BABYLON.Color3(0.15, 0.13, 0.22);
+        groundMat.specularPower = 32;
+        ground.material = groundMat;
+
+        // Main Road
+        const road = BABYLON.MeshBuilder.CreateGround("road", { width: 12, height: 600 }, scene);
+        road.rotation.x = -Math.PI / 2;
+        const roadMat = new BABYLON.StandardMaterial("roadMat", scene);
+        roadMat.diffuseColor = new BABYLON.Color3(0.08, 0.07, 0.12);
+        roadMat.specularColor = new BABYLON.Color3(0.12, 0.10, 0.18);
+        roadMat.specularPower = 64;
+        road.material = roadMat;
+
+        // Road markings
+        for (let z = -280; z < 280; z += 8) {
+          if (Math.floor(z / 8) % 2 === 0) {
+            const mark = BABYLON.MeshBuilder.CreateGround("mark", { width: 0.3, height: 3 }, scene);
+            mark.rotation.x = -Math.PI / 2;
+            mark.position.set(0, 0.015, z);
+            const markMat = new BABYLON.StandardMaterial("markMat", scene);
+            markMat.diffuseColor = new BABYLON.Color3(1, 0.82, 0.4);
+            markMat.emissiveColor = new BABYLON.Color3(1, 0.82, 0.4);
+            markMat.emissiveIntensity = 0.3;
+            mark.material = markMat;
+          }
+        }
+
+        // === 🏢 ELEGANT CITY BUILDINGS ===
+        const windowMat = new BABYLON.StandardMaterial("winMat", scene);
+        windowMat.emissiveColor = new BABYLON.Color3(1, 0.85, 0.45);
+        windowMat.emissiveIntensity = 1.0;
+
+        function createBuilding(x, z, w, h, d) {
+          const bldg = BABYLON.MeshBuilder.CreateBox("bldg", { width: w, height: h, depth: d }, scene);
+          bldg.position.set(x, h/2, z);
+          const mat = new BABYLON.StandardMaterial("bldgMat", scene);
+          mat.diffuseColor = new BABYLON.Color3(0.10 + Math.random()*0.05, 0.09 + Math.random()*0.05, 0.16 + Math.random()*0.06);
+          mat.specularColor = new BABYLON.Color3(0.08, 0.07, 0.12);
+          mat.specularPower = 16;
+          bldg.material = mat;
+          
+          // Warm glowing windows
+          for (let wy = 2; wy < h - 1.5; wy += 2.2) {
+            for (let wx = -w/2 + 1; wx < w/2 - 0.5; wx += 1.8) {
+              if (Math.random() > 0.35) {
+                const win = BABYLON.MeshBuilder.CreateBox("win", { width: 0.5, height: 0.8, depth: 0.05 }, scene);
+                win.position.set(x + wx, wy, z + d/2 + 0.03);
+                win.material = windowMat;
+              }
+            }
+          }
+          return bldg;
+        }
+
+        // Left & right buildings
+        for (let z = -260; z < 260; z += 35) {
+          const hL = 15 + Math.random() * 30;
+          const hR = 12 + Math.random() * 28;
+          createBuilding(-15 - Math.random()*8, z, 7 + Math.random()*5, hL, 11 + Math.random()*5);
+          createBuilding(15 + Math.random()*8, z, 7 + Math.random()*5, hR, 11 + Math.random()*5);
+        }
+
+        // === 🌳 GLOWING ORB TREES — just like your screenshot! ===
+        function createOrbTree(x, z, size = 1) {
+          // Slender trunk
+          const trunk = BABYLON.MeshBuilder.CreateCylinder("trunk", { 
+            height: 2.2 * size, 
+            diameter: 0.08 * size,
+            tessellation: 8
+          }, scene);
+          trunk.position.set(x, 1.1 * size, z);
+          const tMat = new BABYLON.StandardMaterial("tMat", scene);
+          tMat.diffuseColor = new BABYLON.Color3(0.22, 0.16, 0.10);
+          trunk.material = tMat;
+
+          // Beautiful glowing orb
+          const orb = BABYLON.MeshBuilder.CreateSphere("orb", { 
+            diameter: 1.8 * size,
+            segments: 24
+          }, scene);
+          orb.position.set(x, 3.2 * size, z);
+          const orbMat = new BABYLON.StandardMaterial("orbMat", scene);
+          orbMat.diffuseColor = new BABYLON.Color3(0.75, 0.22, 0.18);
+          orbMat.emissiveColor = new BABYLON.Color3(0.9, 0.25, 0.15);
+          orbMat.emissiveIntensity = 0.6;
+          orbMat.specularColor = new BABYLON.Color3(1, 0.5, 0.4);
+          orbMat.specularPower = 128;
+          orb.material = orbMat;
+
+          // Soft glow light
+          const treeLight = new BABYLON.PointLight("treeLight", new BABYLON.Vector3(x, 3.2 * size, z), scene);
+          treeLight.diffuse = new BABYLON.Color3(1, 0.55, 0.25);
+          treeLight.intensity = 0.4;
+          treeLight.range = 12;
+        }
+
+        // Place trees along both sides
+        for (let z = -250; z < 250; z += 16) {
+          const sizeL = 0.7 + Math.random() * 0.5;
+          const sizeR = 0.7 + Math.random() * 0.5;
+          createOrbTree(-11 - Math.random()*4, z, sizeL);
+          createOrbTree(11 + Math.random()*4, z, sizeR);
+        }
+
+        // === 💡 ELEGANT STREET LIGHTS ===
+        function createStreetLight(x, z) {
+          const pole = BABYLON.MeshBuilder.CreateCylinder("pole", { 
+            height: 5.5, 
+            diameter: 0.08,
+            tessellation: 8
+          }, scene);
+          pole.position.set(x, 2.75, z);
+          const poleMat = new BABYLON.StandardMaterial("poleMat", scene);
+          poleMat.diffuseColor = new BABYLON.Color3(0.15, 0.15, 0.2);
+          pole.material = poleMat;
+
+          // Glowing bulb
+          const bulb = BABYLON.MeshBuilder.CreateSphere("bulb", { diameter: 0.35, segments: 16 }, scene);
+          bulb.position.set(x, 5.7, z);
+          const bulbMat = new BABYLON.StandardMaterial("bulbMat", scene);
+          bulbMat.diffuseColor = new BABYLON.Color3(1, 0.92, 0.65);
+          bulbMat.emissiveColor = new BABYLON.Color3(1, 0.92, 0.65);
+          bulbMat.emissiveIntensity = 1.5;
+          bulb.material = bulbMat;
+
+          const light = new BABYLON.PointLight("light", new BABYLON.Vector3(x, 5.5, z), scene);
+          light.diffuse = new BABYLON.Color3(1, 0.88, 0.45);
+          light.intensity = 0.7;
+          light.range = 18;
+        }
+
+        for (let z = -240; z < 240; z += 45) {
+          createStreetLight(-7.5, z);
+          createStreetLight(7.5, z);
+        }
+
+        // === ⭕ GLOWING GATEWAY at horizon ===
+        const gate = BABYLON.MeshBuilder.CreateTorus("gate", { diameter: 12, thickness: 0.6, tessellation: 64 }, scene);
+        gate.rotation.x = -Math.PI / 2;
+        gate.position.set(0, 7, -250);
+        const gateMat = new BABYLON.StandardMaterial("gateMat", scene);
+        gateMat.diffuseColor = new BABYLON.Color3(1, 0.75, 0.35);
+        gateMat.emissiveColor = new BABYLON.Color3(1, 0.6, 0.2);
+        gateMat.emissiveIntensity = 1.8;
+        gate.material = gateMat;
+
+        const gateLight = new BABYLON.PointLight("gateLight", new BABYLON.Vector3(0, 7, -250), scene);
+        gateLight.diffuse = new BABYLON.Color3(1, 0.65, 0.25);
+        gateLight.intensity = 2.0;
+        gateLight.range = 80;
+
+        // === 🚗 THE CAR — sleek & polished ===
+        const car = new BABYLON.TransformNode("car");
+
+        const body = BABYLON.MeshBuilder.CreateBox("body", { width: 1.0, height: 0.48, depth: 2.2 }, scene);
+        body.position.y = 0.42;
+        const bodyMat = new BABYLON.StandardMaterial("bodyMat", scene);
+        bodyMat.diffuseColor = new BABYLON.Color3(0.85, 0.15, 0.2);
+        bodyMat.specularColor = new BABYLON.Color3(0.95, 0.85, 0.85);
+        bodyMat.specularPower = 100;
+        body.parent = car;
+
+        const cabin = BABYLON.MeshBuilder.CreateBox("cabin", { width: 0.82, height: 0.4, depth: 1.0 }, scene);
+        cabin.position.set(0, 0.82, -0.15);
+        const cabinMat = new BABYLON.StandardMaterial("cabinMat", scene);
+        cabinMat.diffuseColor = new BABYLON.Color3(0.06, 0.06, 0.12);
+        cabinMat.alpha = 0.55;
+        cabin.parent = car;
+
+        const wheelMat = new BABYLON.StandardMaterial("wheelMat", scene);
+        wheelMat.diffuseColor = new BABYLON.Color3(0.04, 0.04, 0.06);
+        [[-0.5, 0.20, 0.8], [0.5, 0.20, 0.8], [-0.5, 0.20, -0.8], [0.5, 0.20, -0.8]].forEach(p => {
+          const w = BABYLON.MeshBuilder.CreateCylinder("wheel", { height: 0.22, diameter: 0.34, tessellation: 16 }, scene);
+          w.rotation.z = Math.PI / 2;
+          w.position.set(p[0], p[1], p[2]);
+          w.material = wheelMat;
+          w.parent = car;
+        });
+
+        car.position.z = 220;
+        camera.lockedTarget = car;
+
+        // === CONTROLS SYSTEM ===
+        let speed = 0;
+        let steering = 0;
+        const maxSpeed = 0.28;
+        const accel = 0.006;
+        const brake = 0.018;
+        const friction = 0.985;
+        const steerSpeed = 0.035;
+        const steerReturn = 0.93;
+
+        const keys = { up: false, down: false, left: false, right: false };
+
+        function setupButton(id, keyName) {
+          const btn = document.getElementById(id);
+          const start = () => { keys[keyName] = true; };
+          const end = () => { keys[keyName] = false; };
+          btn.addEventListener('mousedown', start);
+          btn.addEventListener('touchstart', e => { e.preventDefault(); start(); });
+          window.addEventListener('mouseup', end);
+          window.addEventListener('touchend', end);
+        }
+        setupButton('btnUp', 'up');
+        setupButton('btnDown', 'down');
+        setupButton('btnLeft', 'left');
+        setupButton('btnRight', 'right');
+
+        // Keyboard fallback
+        scene.onKeyboardObservable.add(e => {
+          const down = e.type === BABYLON.KeyboardEventTypes.KEYDOWN;
+          switch (e.event.key) {
+            case 'ArrowUp': case 'w': case 'W': keys.up = down; break;
+            case 'ArrowDown': case 's': case 'S': keys.down = down; break;
+            case 'ArrowLeft': case 'a': case 'A': keys.left = down; break;
+            case 'ArrowRight': case 'd': case 'D': keys.right = down; break;
+          }
+        });
+
+        // === MAIN GAME LOOP ===
+        scene.registerBeforeRender(() => {
+          if (keys.up) speed = Math.min(speed + accel, maxSpeed);
+          else if (keys.down) speed = Math.max(speed - brake, -maxSpeed * 0.35);
+          
+          if (keys.left) steering = Math.max(steering - steerSpeed, -1);
+          else if (keys.right) steering = Math.min(steering + steerSpeed, 1);
+          else steering *= steerReturn;
+
+          speed *= friction;
+
+          car.rotation.y += steering * speed * 1.4;
+          car.position.x += Math.sin(car.rotation.y) * speed;
+          car.position.z -= Math.cos(car.rotation.y) * speed;
+
+          car.position.x = BABYLON.Scalar.Clamp(car.position.x, -5, 5);
+
+          // Loop through the city
+          if (car.position.z < -270) car.position.z = 230;
+
+          document.getElementById('speed').textContent = Math.abs(Math.round(speed * 750)) + ' km/h';
+        });
+
+        return scene;
+      };
+
+      const scene = createScene();
+      engine.runRenderLoop(() => scene.render());
+      window.addEventListener('resize', () => engine.resize());
+    });
+  </script>
+</body>
+</html>
