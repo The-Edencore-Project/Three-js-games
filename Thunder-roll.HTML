@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Astra City Helicopter Ride — Three.js</title>
+  <title>THUNDEROLL — Night City Helicopter Ride</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; font-family: system-ui, sans-serif; }
     html, body { width: 100%; height: 100%; overflow: hidden; background: #0a0a1e; }
     canvas { width: 100%; height: 100%; display: block; touch-action: none; }
 
     .ui-top { position: fixed; top: 12px; left: 12px; z-index: 100; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,0.6); }
-    h1 { font-size: 1.35rem; font-weight: 400; letter-spacing: 3px; display: flex; align-items: center; gap: 8px; }
+    h1 { font-size: 1.35rem; font-weight: 600; letter-spacing: 3px; display: flex; align-items: center; gap: 8px; }
     .altitude { position: fixed; top: 12px; right: 12px; font-size: 1.25rem; font-weight: bold; color: #4ecdc4; text-shadow: 0 0 14px rgba(78,205,196,0.5); z-index: 100; }
 
     .controls { position: fixed; bottom: 22px; left: 0; right: 0; display: flex; justify-content: space-between; padding: 0 22px; z-index: 100; pointer-events: none; }
@@ -41,7 +41,7 @@
   <canvas id="renderCanvas"></canvas>
 
   <div class="ui-top">
-    <h1>🚁 ASTRA CITY RIDE</h1>
+    <h1>⚡ THUNDEROLL</h1>
   </div>
   <div class="altitude" id="altitude">ALT 6 m</div>
 
@@ -77,8 +77,10 @@
       renderer.setSize(window.innerWidth, window.innerHeight);
 
       // === SCENE & FOG ===
+      const BASE_SKY = new THREE.Color(0x0a0a1e);
+      const FLASH_SKY = new THREE.Color(0x3a4278);
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x0a0a1e);
+      scene.background = BASE_SKY.clone();
       scene.fog = new THREE.FogExp2(0x0a0a1e, 0.0048);
 
       // === CAMERA ===
@@ -125,7 +127,7 @@
         const ctx = c.getContext('2d');
         ctx.clearRect(0, 0, 16, 64);
         ctx.fillStyle = '#ffd066';
-        ctx.fillRect(5, 8, 6, 32); // dashed segment
+        ctx.fillRect(5, 8, 6, 32);
         const tex = new THREE.CanvasTexture(c);
         tex.wrapS = THREE.RepeatWrapping;
         tex.wrapT = THREE.RepeatWrapping;
@@ -192,9 +194,6 @@
           color: new THREE.Color().setHSL(0.68, 0.25, 0.11 + Math.random() * 0.05)
         });
 
-        // BoxGeometry material order: [+X, -X, +Y, -Y, +Z, -Z]
-        // Left-side buildings (x < 0) face the road on +X (index 0)
-        // Right-side buildings (x > 0) face the road on -X (index 1)
         const mats = x < 0
           ? [winMat, wallMat, wallMat, wallMat, wallMat, wallMat]
           : [wallMat, winMat, wallMat, wallMat, wallMat, wallMat];
@@ -203,7 +202,6 @@
         bldg.position.set(x, h / 2, z);
         scene.add(bldg);
 
-        // Rooftop beacon on taller buildings
         if (h > 36) {
           const beacon = new THREE.Mesh(
             new THREE.SphereGeometry(0.35, 8, 8),
@@ -267,7 +265,6 @@
       gate.position.set(0, 7, -350);
       scene.add(gate);
 
-      // Single point light at the gateway for warm atmosphere
       const gateLight = new THREE.PointLight(0xff9933, 2.2, 85);
       gateLight.position.set(0, 7, -350);
       scene.add(gateLight);
@@ -282,27 +279,22 @@
         opacity: 0.72
       });
 
-      // Fuselage
       const body = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.55, 2.8), bodyMat);
       body.position.y = 0.5;
       helicopter.add(body);
 
-      // Cockpit
       const cockpit = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.45, 1.3), cockpitMat);
       cockpit.position.set(0, 0.85, -0.35);
       helicopter.add(cockpit);
 
-      // Tail boom
       const tail = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.35, 1.6), bodyMat);
       tail.position.set(0, 0.5, 1.6);
       helicopter.add(tail);
 
-      // Vertical stabilizer
       const fin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.6, 0.5), bodyMat);
       fin.position.set(0, 0.85, 2.2);
       helicopter.add(fin);
 
-      // Main rotor mast + blades
       const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.25, 8), darkMetalMat);
       mast.position.set(0, 1.12, 0.1);
       helicopter.add(mast);
@@ -316,7 +308,6 @@
       }
       helicopter.add(rotor);
 
-      // Tail rotor
       const tailRotor = new THREE.Group();
       tailRotor.position.set(0.24, 0.75, 2.25);
       for (let i = 0; i < 2; i++) {
@@ -326,14 +317,12 @@
       }
       helicopter.add(tailRotor);
 
-      // Landing skids
       for (const sx of [-0.55, 0.55]) {
         const skid = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 2.3), darkMetalMat);
         skid.position.set(sx, 0.08, 0);
         helicopter.add(skid);
       }
 
-      // Navigation lights
       const navRed = new THREE.Mesh(
         new THREE.SphereGeometry(0.1, 6, 6),
         new THREE.MeshBasicMaterial({ color: 0xff2244 })
@@ -348,7 +337,6 @@
       navGreen.position.set(0.68, 0.55, 0);
       helicopter.add(navGreen);
 
-      // Start facing the gateway (-Z)
       helicopter.position.set(0, 6, 280);
       helicopter.rotation.y = 0;
       scene.add(helicopter);
@@ -411,7 +399,6 @@
       bindButton('btnLeft', 'left');
       bindButton('btnRight', 'right');
 
-      // Keyboard controls
       window.addEventListener('keydown', (e) => {
         switch (e.key.toLowerCase()) {
           case 'arrowup': case 'w': keys.up = true; break;
@@ -434,18 +421,42 @@
         }
       });
 
-      // === CAMERA SMOOTH FOLLOW STATE ===
+      // === ⚡ LIGHTWEIGHT THUNDER/STORM FLASH STATE ===
+      let nextLightning = 2 + Math.random() * 5;
+      let flashTimer = 0;
+
       const camTargetPos = new THREE.Vector3();
       const lookTarget = new THREE.Vector3();
 
-      // === ANIMATION LOOP ===
       let lastTime = performance.now();
 
       function animate(now) {
         requestAnimationFrame(animate);
 
-        const dt = Math.min((now - lastTime) / 16.667, 2.2); // normalized to ~60fps
+        const dtRaw = (now - lastTime) / 1000;
         lastTime = now;
+        const dt = Math.min(dtRaw * 60, 2.2);
+
+        // ⚡ Occasional storm flash (zero extra lights/meshes)
+        nextLightning -= dtRaw;
+        if (nextLightning <= 0) {
+          flashTimer = 0.14;
+          nextLightning = 4 + Math.random() * 7;
+        }
+        if (flashTimer > 0) {
+          flashTimer -= dtRaw;
+          const t = Math.max(flashTimer / 0.14, 0);
+          const intensity = Math.sin(t * Math.PI);
+          hemi.intensity = 0.85 + intensity * 1.4;
+          moon.intensity = 0.9 + intensity * 1.8;
+          scene.background.copy(BASE_SKY).lerp(FLASH_SKY, intensity * 0.75);
+          scene.fog.color.copy(scene.background);
+        } else {
+          hemi.intensity = 0.85;
+          moon.intensity = 0.9;
+          scene.background.copy(BASE_SKY);
+          scene.fog.color.copy(BASE_SKY);
+        }
 
         // Rotor spin
         rotor.rotation.y += 0.42 * dt;
@@ -460,16 +471,13 @@
         else if (keys.down) lift = Math.max(lift - liftAccel * dt, -maxLift * 0.5);
         else lift *= Math.pow(liftFriction, dt);
 
-        // Steering dynamics
         if (keys.left) steering = Math.max(steering - steerSpeed * dt, -1);
         else if (keys.right) steering = Math.min(steering + steerSpeed * dt, 1);
         else steering *= Math.pow(steerReturn, dt);
 
-        // Right-hand yaw: positive steering = turn right = decrease Y rotation
         helicopter.rotation.y -= steering * 0.032 * dt;
 
         const yaw = helicopter.rotation.y;
-        // In Three.js, forward is -Z at yaw = 0
         const fwdX = -Math.sin(yaw);
         const fwdZ = -Math.cos(yaw);
 
@@ -477,13 +485,11 @@
         helicopter.position.z += fwdZ * speed * dt;
         helicopter.position.y += lift * dt;
 
-        // Visual banking (roll) & nose pitch
         const targetRoll = -steering * 0.38;
         const targetPitch = -speed * 1.35;
         helicopter.rotation.z += (targetRoll - helicopter.rotation.z) * Math.min(0.14 * dt, 1);
         helicopter.rotation.x += (targetPitch - helicopter.rotation.x) * Math.min(0.14 * dt, 1);
 
-        // Keep bounds
         if (helicopter.position.y < MIN_Y) { helicopter.position.y = MIN_Y; lift = 0; }
         if (helicopter.position.y > MAX_Y) { helicopter.position.y = MAX_Y; lift = 0; }
         if (helicopter.position.x < MIN_X) { helicopter.position.x = MIN_X; speed *= 0.6; }
@@ -491,7 +497,6 @@
         if (helicopter.position.z < MIN_Z) { helicopter.position.z = MIN_Z; speed *= 0.6; }
         if (helicopter.position.z > MAX_Z) { helicopter.position.z = MAX_Z; speed *= 0.6; }
 
-        // Follow camera behind helicopter
         const backDist = 13.5;
         const heightDist = 4.8;
         camTargetPos.set(
@@ -508,7 +513,6 @@
         );
         camera.lookAt(lookTarget);
 
-        // HUD update
         altitudeEl.textContent = `ALT ${Math.round(helicopter.position.y)} m`;
 
         renderer.render(scene, camera);
@@ -516,7 +520,6 @@
 
       requestAnimationFrame(animate);
 
-      // Resize
       window.addEventListener('resize', () => {
         camera.aspect = window.innerWidth / window.innerHeight;
         camera.updateProjectionMatrix();
