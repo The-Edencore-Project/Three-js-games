@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Astra City — Three.js</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { overflow: hidden; background: #0a0a0f; font-family: system-ui, sans-serif; }
+    canvas { display: block; touch-action: none; }
+    .ui { position: fixed; top: 16px; left: 16px; z-index: 100; color: white; text-shadow: 0 2px 8px rgba(0,0,0,0.6); }
+    h1 { font-size: clamp(1.2rem, 4vw, 1.8rem); font-weight: 300; letter-spacing: 3px; }
+    p { font-size: 0.8rem; opacity: 0.7; margin-top: 4px; }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div class="ui">
+    <h1>ASTRA CITY</h1>
+    <p>Drag to rotate • Pinch to zoom</p>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0f1020);
+    scene.fog = new THREE.FogExp2(0x0f1020, 0.025);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 300);
+    camera.position.set(0, 8, 22);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.8;
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.maxPolarAngle = Math.PI / 2.2;
+    controls.minDistance = 6;
+    controls.maxDistance = 50;
+    controls.enablePan = false;
+
+    // === BRIGHTER LIGHTING ===
+    const ambient = new THREE.AmbientLight(0xffe2b0, 0.6);
+    scene.add(ambient);
+
+    const sun = new THREE.DirectionalLight(0xffc070, 2.5);
+    sun.position.set(25, 35, -15);
+    scene.add(sun);
+
+    const blueGlow = new THREE.PointLight(0x6090ff, 2.0, 80);
+    blueGlow.position.set(0, 16, -15);
+    scene.add(blueGlow);
+
+    // === GROUND ===
+    const groundGeo = new THREE.PlaneGeometry(150, 150);
+    const groundMat = new THREE.MeshStandardMaterial({
+      color: 0x12121e, roughness: 0.08, metalness: 0.85
+    });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    scene.add(ground);
+
+    // === BUILDINGS ===
+    const windowMat = new THREE.MeshStandardMaterial({
+      color: 0xffe090, emissive: 0xffb050, emissiveIntensity: 0.25
+    });
+
+    function createBuilding(x, z, w, h, d) {
+      const mat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color().setHSL(0.65, 0.25, 0.14 + Math.random() * 0.06),
+        roughness: 0.4, metalness: 0.5
+      });
+      const bldg = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      bldg.position.set(x, h/2, z);
+      scene.add(bldg);
+
+      for (let wy = 2; wy < h - 2; wy += 3) {
+        for (let wx = -w/2 + 1; wx < w/2; wx += 2) {
+          if (Math.random() > 0.6) {
+            const win = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1, 0.05), windowMat);
+            win.position.set(x + wx, wy, z + d/2 + 0.03);
+            scene.add(win);
+          }
+        }
+      }
+    }
+
+    // Skyline
+    for (let i = 0; i < 7; i++) createBuilding(-40 + i * 10, -30, 7, 16 + Math.random()*24, 7);
+    for (let i = 0; i < 7; i++) createBuilding(-40 + i * 10, 30, 7, 14 + Math.random()*28, 7);
+    // Foreground towers
+    createBuilding(-12, -10, 9, 30, 9);
+    createBuilding(12, -10, 9, 26, 9);
+    createBuilding(-12, 10, 9, 22, 9);
+    createBuilding(12, 10, 9, 28, 9);
+
+    // === PORTAL RING ===
+    const ringGeo = new THREE.TorusGeometry(9, 0.5, 32, 128);
+    const ringMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff, emissive: 0xffb060, emissiveIntensity: 3.5,
+      roughness: 0.03, metalness: 0.95
+    });
+    const portal = new THREE.Mesh(ringGeo, ringMat);
+    portal.rotation.x = -Math.PI / 7;
+    portal.position.set(0, 15, -20);
+    scene.add(portal);
+
+    const discGeo = new THREE.CircleGeometry(8.4, 64);
+    const discMat = new THREE.MeshBasicMaterial({
+      color: 0xffd090, transparent: true, opacity: 0.2, side: THREE.DoubleSide
+    });
+    const disc = new THREE.Mesh(discGeo, discMat);
+    disc.rotation.x = -Math.PI / 7;
+    disc.position.set(0, 15, -20);
+    scene.add(disc);
+
+    // === TREES ===
+    function createTree(x, z, scale = 1) {
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.12*scale, 0.2*scale, 2.2*scale, 8),
+        new THREE.MeshStandardMaterial({ color: 0x482f1e, roughness: 0.9 })
+      );
+      trunk.position.set(x, 1.1*scale, z);
+      scene.add(trunk);
+
+      const leaves = new THREE.Mesh(
+        new THREE.SphereGeometry(1.5*scale, 16, 16),
+        new THREE.MeshStandardMaterial({ color: 0xc83c3c, roughness: 0.85 })
+      );
+      leaves.position.set(x, 3.5*scale, z);
+      scene.add(leaves);
+    }
+
+    createTree(-5, 1.5, 1.05);
+    createTree(5, 1.5, 0.95);
+    createTree(-5, -3.5, 0.9);
+    createTree(5, -3.5, 1.0);
+
+    // === ELEVATED WALKWAY ===
+    const walkway = new THREE.Mesh(
+      new THREE.BoxGeometry(28, 0.35, 3.5),
+      new THREE.MeshStandardMaterial({ color: 0x282838, roughness: 0.2, metalness: 0.65 })
+    );
+    walkway.position.set(0, 4.5, -10);
+    scene.add(walkway);
+
+    for (let i = -12; i <= 12; i += 2) {
+      const lamp = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.05, 0.35, 8),
+        new THREE.MeshStandardMaterial({ color: 0xffd890, emissive: 0xffa040, emissiveIntensity: 1.5 })
+      );
+      lamp.position.set(i, 4.85, -8.2);
+      scene.add(lamp);
+    }
+
+    // === ANIMATION ===
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+      portal.material.emissiveIntensity = 3.0 + Math.sin(t * 0.9) * 0.6;
+      disc.material.opacity = 0.16 + Math.sin(t * 0.9) * 0.06;
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    animate();
+  </script>
+</body>
+</html>
